@@ -1,4 +1,4 @@
-import { action, type KeyDownEvent, type KeyUpEvent } from "@elgato/streamdeck";
+import { action, type KeyDownEvent, type KeyUpEvent, type WillDisappearEvent } from "@elgato/streamdeck";
 import type { JsonObject } from "@elgato/utils";
 import { deviceKey, gainKey, macroKey, muteKey, offlineKey, presetKey, routeKey, scriptKey, statusKey } from "../render/svg";
 import { sameDevice, vm } from "../shared";
@@ -212,6 +212,13 @@ type ScriptSettings = {
 @action({ UUID: "com.mjp.simplyvoicemeeter.script" })
 export class ScriptKey extends VmAction<ScriptSettings> {
   private holds = new Map<string, NodeJS.Timeout>();
+  /** Toggle mode fallback when no readable state parameter is set: which script runs next, per key instance. */
+  private toggled = new Map<string, boolean>();
+
+  override onWillDisappear(ev: WillDisappearEvent<ScriptSettings>): void {
+    this.toggled.delete(ev.action.id);
+    super.onWillDisappear(ev);
+  }
 
   private isOn(s: ScriptSettings): boolean | null {
     const p = s.state?.trim();
@@ -238,8 +245,13 @@ export class ScriptKey extends VmAction<ScriptSettings> {
     const mode = s.mode ?? "press";
     if (mode === "ptt") return this.run(ev.action, () => vm.script(s.script ?? ""));
     if (mode === "toggle") {
-      const on = this.isOn(s);
-      return this.run(ev.action, () => vm.script((on ? s.script2 : s.script) ?? ""));
+      // Prefer the live state parameter; without one (or if it cannot be read) alternate using a per-key flag.
+      const id = ev.action.id;
+      const on = this.isOn(s) ?? this.toggled.get(id) ?? false;
+      return this.run(ev.action, async () => {
+        await vm.script((on ? s.script2 : s.script) ?? "");
+        this.toggled.set(id, !on);
+      });
     }
     // press: fire script on release unless held long enough for script2
     if (!s.script2?.trim()) return this.run(ev.action, () => vm.script(s.script ?? ""));
