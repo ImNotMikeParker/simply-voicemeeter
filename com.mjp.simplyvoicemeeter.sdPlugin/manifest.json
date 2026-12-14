@@ -1,7 +1,7 @@
 {
   "$schema": "https://schemas.elgato.com/streamdeck/plugins/manifest.json",
   "Name": "Simply Voicemeeter",
-  "Version": "1.0.0.0",
+  "Version": "1.2.0.0",
   "Author": "Mike Parker",
   "Description": "Voicemeeter on your Stream Deck, live. Mute keys with VU meters, gain keys and dials with dB readouts, one-tap output device swapping with the active device shown, routing, macro buttons, presets, and Voicemeeter's own script syntax for anything else. Works with Voicemeeter, Banana and Potato. Not affiliated with VB-Audio.",
   "Category": "Simply Voicemeeter",
@@ -37,9 +37,15 @@
       "UserTitleEnabled": false,
       "States": [
         {
-          "Image": "imgs/actions/mute/key"
+          "Image": "imgs/actions/mute/key",
+          "Name": "Unmuted"
+        },
+        {
+          "Image": "imgs/actions/mute/key",
+          "Name": "Muted"
         }
-      ]
+      ],
+      "DisableAutomaticStates": true
     },
     {
       "Name": "Gain",
@@ -71,9 +77,19 @@
       "UserTitleEnabled": false,
       "States": [
         {
-          "Image": "imgs/actions/device/key"
+          "Image": "imgs/actions/device/key",
+          "Name": "Device 1"
+        },
+        {
+          "Image": "imgs/actions/device/key",
+          "Name": "Device 2"
+        },
+        {
+          "Image": "imgs/actions/device/key",
+          "Name": "Neither"
         }
-      ]
+      ],
+      "DisableAutomaticStates": true
     },
     {
       "Name": "Route",
@@ -88,9 +104,15 @@
       "UserTitleEnabled": false,
       "States": [
         {
-          "Image": "imgs/actions/route/key"
+          "Image": "imgs/actions/route/key",
+          "Name": "Off"
+        },
+        {
+          "Image": "imgs/actions/route/key",
+          "Name": "Routed"
         }
-      ]
+      ],
+      "DisableAutomaticStates": true
     },
     {
       "Name": "Macro Button",
@@ -105,9 +127,15 @@
       "UserTitleEnabled": false,
       "States": [
         {
-          "Image": "imgs/actions/macro/key"
+          "Image": "imgs/actions/macro/key",
+          "Name": "Off"
+        },
+        {
+          "Image": "imgs/actions/macro/key",
+          "Name": "On"
         }
-      ]
+      ],
+      "DisableAutomaticStates": true
     },
     {
       "Name": "Script",
@@ -122,9 +150,15 @@
       "UserTitleEnabled": true,
       "States": [
         {
-          "Image": "imgs/actions/script/key"
+          "Image": "imgs/actions/script/key",
+          "Name": "Off"
+        },
+        {
+          "Image": "imgs/actions/script/key",
+          "Name": "On"
         }
-      ]
+      ],
+      "DisableAutomaticStates": true
     },
     {
       "Name": "Preset",

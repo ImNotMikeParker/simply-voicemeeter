@@ -23,7 +23,9 @@ type MuteSettings = { channel?: string; mode?: "toggle" | "ptt" | "mute" | "unmu
 export class MuteKey extends VmActionWithMeter<MuteSettings> {
   protected override async render(a: AnyAction<MuteSettings>, s: MuteSettings): Promise<void> {
     if (a.isDial()) return;
-    await a.setImage(off() ?? muteKey(vm.byId(s.channel), s.meter !== false, s.mode === "ptt"));
+    const c = vm.byId(s.channel);
+    if (c && vm.connected) await this.showState(a, c.mute ? 1 : 0); // states: Unmuted, Muted
+    await a.setImage(off() ?? muteKey(c, s.meter !== false, s.mode === "ptt"));
   }
   override async onKeyDown(ev: KeyDownEvent<MuteSettings>): Promise<void> {
     const s = ev.payload.settings ?? {};
@@ -117,9 +119,13 @@ export class DeviceKey extends VmAction<DeviceSettings> {
     const d2 = parseDevice(s.device2);
     if (!bus || !d1) return a.setImage(deviceKey(bus, d1?.name ?? "Output", null, d1 ? "" : "pick a device"));
     const on1 = sameDevice(bus.deviceName, d1.name);
+    const on2 = !!d2 && !on1 && sameDevice(bus.deviceName, d2.name);
+    // States: Device 1 live, Device 2 live, Neither (the bus is on some other device, or a one-device key is inactive).
+    // Three manifest states are fine: the SDK schema has States minItems 1 and no maximum (only 2 auto-toggle, which
+    // DisableAutomaticStates turns off), and Simply Spotify's Repeat key ships four.
+    await this.showState(a, on1 ? 0 : on2 ? 1 : 2);
     if (d2) {
       // Swap key: show whichever is live.
-      const on2 = sameDevice(bus.deviceName, d2.name);
       const cur = on1 ? 1 : on2 ? 2 : 0;
       const label = cur === 2 ? s.label2 || d2.name : s.label || d1.name;
       await a.setImage(deviceKey(bus, label, cur !== 0, cur === 0 ? `${bus.label}: other device` : `${bus.label} · tap to swap`, cur === 2 ? s.image2 : s.image));
@@ -144,7 +150,19 @@ export class DeviceKey extends VmAction<DeviceSettings> {
 // Route: strip → bus assignment toggle
 // ---------------------------------------------------------------------------
 
-type RouteSettings = { strip?: string; bus?: string };
+/** bus2 is optional: with it, one key switches both buses together (e.g. A and B). */
+type RouteSettings = { strip?: string; bus?: string; bus2?: string };
+
+/**
+ * The buses a Route key controls, with their index into strip.routes. Empty when any chosen bus is missing from the
+ * running edition (e.g. a Potato B3 on Banana), so a two-bus key never quietly switches only one of them.
+ */
+function routeBuses(s: RouteSettings): { names: string[]; idx: number[] } {
+  const all = vm.layout?.buses ?? [];
+  const names = [s.bus || all[0] || "A1", s.bus2 || ""].filter((b, k, list) => b && list.indexOf(b) === k);
+  if (!names.every((b) => all.includes(b))) return { names: [], idx: [] };
+  return { names, idx: names.map((b) => all.indexOf(b)) };
+}
 
 @action({ UUID: "com.mjp.simplyvoicemeeter.route" })
 export class RouteKey extends VmAction<RouteSettings> {
@@ -153,17 +171,19 @@ export class RouteKey extends VmAction<RouteSettings> {
     const o = off();
     if (o) return a.setImage(o);
     const strip = vm.byId(s.strip);
-    const bus = s.bus || vm.layout?.buses[0] || "A1";
-    const i = vm.layout?.buses.indexOf(bus) ?? -1;
-    await a.setImage(routeKey(strip, bus, !!strip && i >= 0 && strip.routes[i]));
+    const { names, idx } = routeBuses(s);
+    const on = !!strip && idx.length > 0 && idx.every((i) => strip.routes[i]);
+    await this.showState(a, on ? 1 : 0); // states: Off, Routed
+    await a.setImage(routeKey(strip, names.join(" + ") || "n/a", on));
   }
   override async onKeyDown(ev: KeyDownEvent<RouteSettings>): Promise<void> {
     const s = ev.payload.settings ?? {};
     const strip = vm.byId(s.strip);
-    const bus = s.bus || vm.layout?.buses[0] || "A1";
-    const i = vm.layout?.buses.indexOf(bus) ?? -1;
-    if (!strip || i < 0) return ev.action.showAlert();
-    await this.run(ev.action, () => vm.setRoute(strip, bus, !strip.routes[i]));
+    const { names, idx } = routeBuses(s);
+    if (!strip || !idx.length) return ev.action.showAlert();
+    // All on → all off; otherwise (none or only some on) → all on, so two buses never end up out of step.
+    const allOn = idx.every((i) => strip.routes[i]);
+    await this.run(ev.action, () => vm.setRoutes(strip, names, !allOn));
   }
 }
 
@@ -180,7 +200,9 @@ export class MacroKey extends VmAction<MacroSettings> {
     const o = off();
     if (o) return a.setImage(o);
     const id = num(s.id, 0);
-    await a.setImage(macroKey(id, vm.macros.has(id) ? vm.macros.get(id)! : null, s.label ?? ""));
+    const on = vm.macros.has(id) ? vm.macros.get(id)! : null;
+    await this.showState(a, on ? 1 : 0); // states: Off, On
+    await a.setImage(macroKey(id, on, s.label ?? ""));
   }
   override async onKeyDown(ev: KeyDownEvent<MacroSettings>): Promise<void> {
     const s = ev.payload.settings ?? {};
@@ -230,6 +252,7 @@ export class ScriptKey extends VmAction<ScriptSettings> {
     const o = off();
     if (o) return a.setImage(o);
     const on = this.isOn(s);
+    await this.showState(a, on ? 1 : 0); // states: Off (or no state parameter), On
     await a.setImage(scriptKey(s.label ?? "", on, on === false ? s.image2 || s.image : s.image));
   }
 

@@ -46,6 +46,8 @@ streamDeck.ui.onSendToPlugin<JsonValue>((ev) => {
       return void send({ event: "getBuses", items: channels("bus") });
     case "getBusNames":
       return void send({ event: "getBusNames", items: (vm.layout?.buses ?? ["A1", "A2", "A3", "B1", "B2"]).map((b) => ({ label: b, value: b })) });
+    case "getBusNames2":
+      return void send({ event: "getBusNames2", items: [{ label: "None", value: "" }, ...(vm.layout?.buses ?? ["A1", "A2", "A3", "B1", "B2"]).map((b) => ({ label: b, value: b }))] });
     case "getDevices": {
       const items: Item[] = vm.outputDevices
         .filter((d) => d.type !== 5) // ASIO only applies to A1 and needs its own dialog; keep the list sane

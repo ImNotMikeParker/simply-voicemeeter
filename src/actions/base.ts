@@ -24,6 +24,9 @@ export abstract class VmAction<T extends JsonObject = JsonObject> extends Single
   protected usesMeter = false;
   private unsubscribe: (() => void) | null = null;
   private meterTick = 0;
+  /** Manifest state each key was last put in; keys inside multi-actions are left alone. */
+  private readonly shownState = new Map<string, number>();
+  private readonly inMultiAction = new Set<string>();
 
   constructor() {
     super();
@@ -40,6 +43,9 @@ export abstract class VmAction<T extends JsonObject = JsonObject> extends Single
   override async onWillAppear(ev: WillAppearEvent<T>): Promise<void> {
     const settings = ev.payload.settings ?? ({} as T);
     this.settingsById.set(ev.action.id, settings);
+    this.shownState.delete(ev.action.id);
+    if (ev.payload.isInMultiAction) this.inMultiAction.add(ev.action.id);
+    else this.inMultiAction.delete(ev.action.id);
     if (this.usesMeter && !this.unsubscribe && this.wantsMeter(settings)) this.unsubscribe = vm.subscribeLevels();
     const a = asRenderable(ev.action);
     if (a) await this.safeRender(a, settings);
@@ -47,6 +53,8 @@ export abstract class VmAction<T extends JsonObject = JsonObject> extends Single
 
   override onWillDisappear(ev: WillDisappearEvent<T>): void {
     this.settingsById.delete(ev.action.id);
+    this.shownState.delete(ev.action.id);
+    this.inMultiAction.delete(ev.action.id);
     if (this.unsubscribe && ![...this.settingsById.values()].some((s) => this.wantsMeter(s))) {
       this.unsubscribe();
       this.unsubscribe = null;
@@ -69,6 +77,21 @@ export abstract class VmAction<T extends JsonObject = JsonObject> extends Single
   /** Whether this instance's settings ask for a meter (default: the `meter` setting, on unless false). */
   protected wantsMeter(s: T): boolean {
     return (s as { meter?: boolean }).meter !== false;
+  }
+
+  /**
+   * Puts a key in one of its manifest states. Stream Deck shows the icon the user picked for that state
+   * (animated GIFs play natively) and ignores setImage there; states without a custom icon keep our drawing.
+   */
+  protected async showState(a: AnyAction<T>, state: number): Promise<void> {
+    if (!a.isKey() || this.inMultiAction.has(a.id) || this.shownState.get(a.id) === state) return;
+    this.shownState.set(a.id, state); // set before the send so overlapping renders don't repeat it
+    try {
+      await a.setState(state);
+    } catch (e) {
+      this.shownState.delete(a.id); // not sent: let the next render try again
+      throw e;
+    }
   }
 
   protected async renderAll(): Promise<void> {

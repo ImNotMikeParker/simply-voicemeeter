@@ -35,7 +35,9 @@ export type Layout = {
   type: VmType;
   name: string;
   strips: { physical: number; virtual: number };
-  buses: string[]; // bus names in index order
+  buses: string[]; // bus names in index order, as Voicemeeter's UI shows them
+  /** Strip[i].<param> for each bus's routing button, when it differs from the bus name. */
+  routeParams?: string[];
   stripMeter: (i: number) => [number, number];
   busMeter: (i: number) => [number, number];
 };
@@ -46,6 +48,8 @@ const LAYOUTS: Record<VmType, Layout> = {
     name: "Voicemeeter",
     strips: { physical: 2, virtual: 1 },
     buses: ["A", "B"],
+    // The UI says A / B but the Remote API only knows Strip[i].A1 / B1 (Strip[i].A returns -3, unknown parameter).
+    routeParams: ["A1", "B1"],
     stripMeter: (i) => (i < 2 ? [i * 2, 2] : [4, 8]),
     busMeter: (i) => [i * 8, 8],
   },
@@ -230,7 +234,7 @@ export class Voicemeeter extends EventEmitter {
       s.mute = f(`${p}.Mute`) >= 0.5;
       s.solo = f(`${p}.Solo`) >= 0.5;
       s.mono = f(`${p}.Mono`) >= 0.5;
-      s.routes = l.buses.map((b) => f(`${p}.${b}`) >= 0.5);
+      s.routes = l.buses.map((_, i) => f(`${p}.${l.routeParams?.[i] ?? l.buses[i]}`) >= 0.5);
       if (s.physical) s.deviceName = api.getString(`${p}.device.name`) ?? "";
     }
     for (const b of this.buses) {
@@ -334,10 +338,13 @@ export class Voicemeeter extends EventEmitter {
   fadeTo(c: Channel, db: number, ms: number): void {
     this.setString(`${this.param(c)}.FadeTo`, `(${db.toFixed(1)}, ${Math.round(ms)})`);
   }
-  setRoute(strip: Channel, bus: string, on: boolean): void {
-    this.set(`${this.param(strip)}.${bus}`, on ? 1 : 0);
-    const i = this.layout!.buses.indexOf(bus);
-    if (i >= 0) strip.routes[i] = on;
+  /** Turns several of a strip's bus buttons on or off in one script, so they switch together. */
+  setRoutes(strip: Channel, buses: string[], on: boolean): void {
+    const l = this.layout!;
+    const idx = buses.map((b) => l.buses.indexOf(b)).filter((i) => i >= 0);
+    if (!idx.length) throw new Error(`unknown bus ${buses.join(", ")}`);
+    this.script(idx.map((i) => `${this.param(strip)}.${l.routeParams?.[i] ?? l.buses[i]}=${on ? 1 : 0};`).join(" "));
+    for (const i of idx) strip.routes[i] = on;
     this.changed();
   }
   setDevice(bus: Channel, device: AudioDevice | null): void {

@@ -16,6 +16,10 @@
   <sdpi-item label="Bus">
     <sdpi-select setting="bus" datasource="getBusNames" loading="Reading Voicemeeter…" show-refresh placeholder="Choose a bus"></sdpi-select>
   </sdpi-item>
-  <div class="sd-help">Toggles the strip's A1 / A2 / B1 … button in Voicemeeter.</div>
+  <sdpi-item label="Also switch">
+    <sdpi-select setting="bus2" datasource="getBusNames2" loading="Reading Voicemeeter…" show-refresh placeholder="None"></sdpi-select>
+  </sdpi-item>
+  <div class="sd-help">Toggles the strip's A / B (A1, A2, B1 …) button in Voicemeeter. Pick a second bus to switch both with one key, e.g. A and B together: the key turns both on, or both off if both are on.</div>
+  <div class="sd-help">Own icon or animated GIF: this key has a <b>Off</b> state and a <b>Routed</b> state. Switch to each one in the icon menu at the top of this panel and choose Set from File. The key swaps them live; a state you leave alone keeps the live drawing. With two buses, Routed means both are on.</div>
 </body>
 </html>

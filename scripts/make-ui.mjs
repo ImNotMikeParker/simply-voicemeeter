@@ -30,6 +30,11 @@ const file = (label, setting, accept) => `  <sdpi-item label="${label}">\n    <s
 const check = (label, setting, txt, def) => `  <sdpi-item label="${label}">\n    <sdpi-checkbox setting="${setting}"${def ? ` default="true"` : ""} label="${txt}"></sdpi-checkbox>\n  </sdpi-item>\n`;
 const help = (t) => `  <div class="sd-help">${t}</div>\n`;
 const meter = check("Meter", "meter", "Show a live level meter", true);
+/** Explains the per-state custom icons (Stream Deck plays GIFs itself; the plugin only switches state). */
+const statesHelp = (a, b, extra = "") =>
+  help(
+    `Own icon or animated GIF: this key has a <b>${a}</b> state and a <b>${b}</b> state. Switch to each one in the icon menu at the top of this panel and choose Set from File. The key swaps them live; a state you leave alone keeps the live drawing.${extra}`,
+  );
 const color = (def) => `  <sdpi-item label="Color">
     <sdpi-color setting="color" default="${def}"></sdpi-color>
   </sdpi-item>
@@ -41,7 +46,8 @@ const pages = {
     dyn("Strip / bus", "channel", "getChannels", "Choose what to mute") +
     select("Mode", "mode", ["toggle|Toggle", "ptt|Push-to-talk (unmuted while held)", "mute|Mute", "unmute|Unmute"], "toggle") +
     meter +
-    help("Names come straight from Voicemeeter's labels. The key follows changes made in Voicemeeter itself."),
+    help("Names come straight from Voicemeeter's labels. The key follows changes made in Voicemeeter itself.") +
+    statesHelp("Unmuted", "Muted"),
   "gain.html":
     dyn("Strip / bus", "channel", "getChannels", "Choose a strip or bus") +
     text("Press sets (dB)", "a", "0") +
@@ -59,13 +65,22 @@ const pages = {
     text("Second label", "label2", "e.g. Speakers") +
     file("Second image", "image2", ".png,.jpg,.jpeg,.svg") +
     `  </details>\n` +
-    help("With one device, the key selects it and lights up while it is active. With two, each press swaps and the key shows whichever is live. WDM is the right choice for almost everything."),
-  "route.html": dyn("Strip", "strip", "getStrips", "Choose a strip") + dyn("Bus", "bus", "getBusNames", "Choose a bus") + help("Toggles the strip's A1 / A2 / B1 … button in Voicemeeter."),
+    help("With one device, the key selects it and lights up while it is active. With two, each press swaps and the key shows whichever is live. WDM is the right choice for almost everything.") +
+    help(
+      "Own icon or animated GIF: this key has a <b>Device 1</b>, a <b>Device 2</b> and a <b>Neither</b> state (the bus is on some other device, or a one-device key is not active). Switch to each one in the icon menu at the top of this panel and choose Set from File. The key swaps them live; a state you leave alone keeps the live drawing. The Image fields above are still pictures drawn under the label; GIFs animate only as the key's own icon.",
+    ),
+  "route.html":
+    dyn("Strip", "strip", "getStrips", "Choose a strip") +
+    dyn("Bus", "bus", "getBusNames", "Choose a bus") +
+    dyn("Also switch", "bus2", "getBusNames2", "None") +
+    help("Toggles the strip's A / B (A1, A2, B1 …) button in Voicemeeter. Pick a second bus to switch both with one key, e.g. A and B together: the key turns both on, or both off if both are on.") +
+    statesHelp("Off", "Routed", " With two buses, Routed means both are on."),
   "macro.html":
     dyn("Macro button", "id", "getMacros", "Choose a button") +
     select("Mode", "mode", ["toggle|Toggle", "push|Push (held)"], "toggle") +
     text("Label", "label", "Shown on the key") +
-    help("The logical ID is printed at the top centre of each button in the Voicemeeter Macro Buttons app, which must be running."),
+    help("The logical ID is printed at the top centre of each button in the Voicemeeter Macro Buttons app, which must be running.") +
+    statesHelp("Off", "On"),
   "script.html":
     select("Mode", "mode", ["press|Press (and hold for the second script)", "toggle|Toggle between the two scripts", "ptt|Push-to-talk (first on press, second on release)"], "press") +
     area("Script", "script", "Strip[0].Mute=1; Bus[0].Gain=-6;") +
@@ -74,7 +89,8 @@ const pages = {
     text("On when equal to", "stateValue", "1, or a text such as Speakers (PRO X 2 LIGHTSPEED)") +
     file("On image", "image", ".png,.jpg,.jpeg,.svg") +
     file("Off image", "image2", ".png,.jpg,.jpeg,.svg") +
-    help("Same syntax as Voicemeeter's Macro Buttons and the Remote API: Strip[i].Gain=-6; Bus[i].Mute=1; Strip[i].Gain += 3; Command.Restart=1; Bus[0].device.wdm=\"Speakers (PRO X 2 LIGHTSPEED)\". Toggle mode reads the state parameter to decide which script runs next."),
+    help("Same syntax as Voicemeeter's Macro Buttons and the Remote API: Strip[i].Gain=-6; Bus[i].Mute=1; Strip[i].Gain += 3; Command.Restart=1; Bus[0].device.wdm=\"Speakers (PRO X 2 LIGHTSPEED)\". Toggle mode reads the state parameter to decide which script runs next.") +
+    statesHelp("Off", "On", " Without a state parameter the key stays Off. The On / Off image fields above are still pictures; GIFs animate only as the key's own icon."),
   "preset.html":
     text("Preset number", "preset", "1") +
     text("Or load config file", "file", "C:\\\\path\\\\to\\\\config.xml") +

@@ -52,6 +52,17 @@ export function findVoicemeeterFolder(): string | null {
 
 type Fn = (...args: unknown[]) => number;
 
+/** Buffer sizes from VoicemeeterRemote.h: string parameters take 512 WCHARs, device descriptions 256 (min). */
+const STRING_WCHARS = 512;
+const DEVICE_WCHARS = 256;
+
+/** A NUL-terminated UTF-16LE (Windows WCHAR) buffer to a JS string. */
+export function fromWide(buf: Buffer): string {
+  let end = 0;
+  while (end + 1 < buf.length && (buf[end] | buf[end + 1]) !== 0) end += 2;
+  return buf.toString("utf16le", 0, end);
+}
+
 export class VoicemeeterApi {
   readonly folder: string;
   private f: Record<string, Fn>;
@@ -71,18 +82,21 @@ export class VoicemeeterApi {
       version: d("long __stdcall VBVMR_GetVoicemeeterVersion(_Out_ long *p)"),
       dirty: d("long __stdcall VBVMR_IsParametersDirty(void)"),
       getFloat: d("long __stdcall VBVMR_GetParameterFloat(const char *name, _Out_ float *value)"),
-      getString: d("long __stdcall VBVMR_GetParameterStringA(const char *name, _Out_ char *value)"),
+      // Text goes through the W (UTF-16) entry points. The A ones use the Windows ANSI code page, so a device or label
+      // with æ/ø/å ("Høyttalere") was misread as UTF-8 and written back as UTF-8 bytes Voicemeeter couldn't match.
+      // Parameter names are ASCII and stay const char *.
+      getString: d("long __stdcall VBVMR_GetParameterStringW(const char *name, void *value)"),
       setFloat: d("long __stdcall VBVMR_SetParameterFloat(const char *name, float value)"),
-      setString: d("long __stdcall VBVMR_SetParameterStringA(const char *name, const char *value)"),
-      setParams: d("long __stdcall VBVMR_SetParameters(const char *script)"),
+      setString: d("long __stdcall VBVMR_SetParameterStringW(const char *name, const char16_t *value)"),
+      setParams: d("long __stdcall VBVMR_SetParametersW(const char16_t *script)"),
       level: d("long __stdcall VBVMR_GetLevel(long type, long channel, _Out_ float *value)"),
       mbDirty: d("long __stdcall VBVMR_MacroButton_IsDirty(void)"),
       mbGet: d("long __stdcall VBVMR_MacroButton_GetStatus(long id, _Out_ float *value, long bitmode)"),
       mbSet: d("long __stdcall VBVMR_MacroButton_SetStatus(long id, float value, long bitmode)"),
       inCount: d("long __stdcall VBVMR_Input_GetDeviceNumber(void)"),
-      inDesc: d("long __stdcall VBVMR_Input_GetDeviceDescA(long index, _Out_ long *type, _Out_ char *name, _Out_ char *hwid)"),
+      inDesc: d("long __stdcall VBVMR_Input_GetDeviceDescW(long index, _Out_ long *type, void *name, void *hwid)"),
       outCount: d("long __stdcall VBVMR_Output_GetDeviceNumber(void)"),
-      outDesc: d("long __stdcall VBVMR_Output_GetDeviceDescA(long index, _Out_ long *type, _Out_ char *name, _Out_ char *hwid)"),
+      outDesc: d("long __stdcall VBVMR_Output_GetDeviceDescW(long index, _Out_ long *type, void *name, void *hwid)"),
     };
   }
 
@@ -121,10 +135,9 @@ export class VoicemeeterApi {
     return this.f.getFloat(name, p) === 0 ? p[0] : null;
   }
   getString(name: string): string | null {
-    const buf = Buffer.alloc(512);
+    const buf = Buffer.alloc(STRING_WCHARS * 2);
     if (this.f.getString(name, buf) !== 0) return null;
-    const end = buf.indexOf(0);
-    return buf.toString("utf8", 0, end < 0 ? buf.length : end);
+    return fromWide(buf);
   }
   setFloat(name: string, value: number): number {
     return this.f.setFloat(name, value);
@@ -163,11 +176,10 @@ export class VoicemeeterApi {
     const list: AudioDevice[] = [];
     for (let i = 0; i < n; i++) {
       const t = [0];
-      const name = Buffer.alloc(256);
-      const hw = Buffer.alloc(256);
+      const name = Buffer.alloc(DEVICE_WCHARS * 2);
+      const hw = Buffer.alloc(DEVICE_WCHARS * 2);
       if (desc(i, t, name, hw) !== 0) continue;
-      const cut = (b: Buffer) => b.toString("utf8", 0, b.indexOf(0) < 0 ? b.length : b.indexOf(0));
-      list.push({ type: t[0] as DeviceType, name: cut(name), hardwareId: cut(hw) });
+      list.push({ type: t[0] as DeviceType, name: fromWide(name), hardwareId: fromWide(hw) });
     }
     return list;
   }
